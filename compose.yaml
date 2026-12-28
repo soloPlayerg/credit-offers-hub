@@ -1,0 +1,26 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      HUB_DATABASE_URL: postgresql+asyncpg://hub:hub@db:5432/hub
+      HUB_LENDERS: >-
+        [{"name":"Aurora Bank","kind":"oauth_json","base_url":"http://lenders:9000/aurora"},
+         {"name":"Cedar Credit","kind":"api_key","base_url":"http://lenders:9000/cedar"},
+         {"name":"Flaky Finance","kind":"oauth_json","base_url":"http://lenders:9000/flaky"},
+         {"name":"Slow Savings","kind":"oauth_json","base_url":"http://lenders:9000/slow"}]
+    depends_on:
+      db: { condition: service_healthy }
+      lenders: { condition: service_started }
+
+  lenders:
+    build: .
+    command: uvicorn --factory credit_offers.fake_lenders:create_fake_lenders --host 0.0.0.0 --port 9000
+
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: hub, POSTGRES_PASSWORD: hub, POSTGRES_DB: hub }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub"]
+      interval: 2s
+      retries: 15
